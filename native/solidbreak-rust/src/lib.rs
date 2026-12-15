@@ -3,6 +3,9 @@
 //! NOT COMPILED YET: Verify via GitHub Actions CI (`cargo ndk -t arm64-v8a`).
 
 #[cfg(target_os = "android")]
+mod saf;
+
+#[cfg(target_os = "android")]
 mod android_app {
     use solidcraft_engine::Session;
     use solidcraft_ui_egui::{Services, SolveApp};
@@ -11,14 +14,18 @@ mod android_app {
 
     struct SolidBreakApp {
         solve: SolveApp,
+        android: android_activity::AndroidApp,
+        ask_for_folder: bool,
     }
 
     impl SolidBreakApp {
-        fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        fn new(cc: &eframe::CreationContext<'_>, app: &android_activity::AndroidApp) -> Self {
             solidcraft_ui_egui::fonts::setup_bundled_fonts(&cc.egui_ctx);
             solidcraft_ui_egui::gpu::install_cpu_picture_renderer();
 
-            let mut solve = SolveApp::new(Session::default(), Services::default());
+            let mut services = Services::default();
+            crate::saf::install(&mut services, app);
+            let mut solve = SolveApp::new(Session::default(), services);
 
             if let Some(rs) = &cc.wgpu_render_state {
                 install_android_viewport(&mut solve, rs);
@@ -28,7 +35,7 @@ mod android_app {
             let rev = solve.session.revision;
             solve.home.show(rev);
 
-            Self { solve }
+            Self { solve, android: app.clone(), ask_for_folder: crate::saf::needs_save_folder(app) }
         }
     }
 
@@ -64,6 +71,7 @@ mod android_app {
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
             self.solve.ui(ui);
+            crate::saf::folder_prompt(ui.ctx(), &self.android, &mut self.ask_for_folder);
         }
     }
 
@@ -84,7 +92,7 @@ mod android_app {
         solidcraft_ui_egui::navigation_slots::install();
 
         let mut options = eframe::NativeOptions {
-            android_app: Some(app),
+            android_app: Some(app.clone()),
             depth_buffer: 0, // Offscreen CAD viewport owns its own 32-bit depth buffer
             ..Default::default()
         };
@@ -100,7 +108,7 @@ mod android_app {
         if let Err(err) = eframe::run_native(
             "Solid Break",
             options,
-            Box::new(|cc| Ok(Box::new(SolidBreakApp::new(cc)))),
+            Box::new(move |cc| Ok(Box::new(SolidBreakApp::new(cc, &app)))),
         ) {
             log::error!("eframe::run_native exited with error: {err}");
         }
