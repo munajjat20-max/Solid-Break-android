@@ -73,11 +73,26 @@ jobs:
           echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
           echo "Using NDK: $NDK_DIR"
 
+      # Run #11 was killed (exit 143) while compiling SolidCraft, most likely out of memory.
+      - name: Add swap for the Rust build
+        run: |
+          sudo fallocate -l 8G /mnt/swap-extra
+          sudo chmod 600 /mnt/swap-extra
+          sudo mkswap /mnt/swap-extra
+          sudo swapon /mnt/swap-extra
+          nproc; free -h; df -h / /mnt
+
       - name: Build libsolidbreak_native.so (arm64-v8a)
         working-directory: native/solidbreak-rust
         run: |
           mkdir -p ../../android/app/src/main/jniLibs
-          cargo ndk -t arm64-v8a --platform 29 -o ../../android/app/src/main/jniLibs build
+          cargo ndk -t arm64-v8a --platform 29 -o ../../android/app/src/main/jniLibs build -j 2
+
+      - name: Show memory and disk after a failure
+        if: failure()
+        run: |
+          free -h; df -h / /mnt
+          sudo dmesg | grep -iE "out of memory|killed process" | tail -n 20 || true
 
       - name: Strip debug symbols and verify shared library size
         run: |
