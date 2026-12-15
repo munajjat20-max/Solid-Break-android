@@ -72,7 +72,7 @@ pub fn folder_prompt(ctx: &egui::Context, app: &AndroidApp, open: &mut bool) {
     if !*open {
         return;
     }
-    let (closed, action) = Confirm::new(egui::Id::new("sb_save_folder"), "save", "Choose a save folder")
+    let (closed, action) = Confirm::new(egui::Id::unique("sb_save_folder"), "save", "Choose a save folder")
         .actions("Choose folder", "Not now", None)
         .show(ctx, true, |ui| {
             ui_kit::text(

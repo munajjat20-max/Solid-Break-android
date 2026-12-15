@@ -44,7 +44,7 @@ mod android_app {
     fn install_android_viewport(app: &mut SolveApp, rs: &eframe::egui_wgpu::RenderState) {
         let backend = rs.adapter.get_info().backend;
         let depth = eframe::egui_wgpu::depth_format_from_bits(DEPTH_BITS, 0);
-        let supported = eframe::egui_wgpu::supported_msaa_samples(
+        let supported = solidcraft_ui_egui::gpu::supported_msaa_samples(
             &rs.adapter,
             &rs.device,
             rs.target_format,
