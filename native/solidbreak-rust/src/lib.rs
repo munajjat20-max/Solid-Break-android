@@ -16,6 +16,7 @@ mod android_app {
         solve: SolveApp,
         android: android_activity::AndroidApp,
         ask_for_folder: bool,
+        free_keys: usize,
     }
 
     impl SolidBreakApp {
@@ -35,7 +36,7 @@ mod android_app {
             let rev = solve.session.revision;
             solve.home.show(rev);
 
-            Self { solve, android: app.clone(), ask_for_folder: crate::saf::needs_save_folder(app) }
+            Self { solve, android: app.clone(), ask_for_folder: crate::saf::needs_save_folder(app), free_keys: usize::MAX }
         }
     }
 
@@ -70,9 +71,36 @@ mod android_app {
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            // Rarely, because counting briefly takes every free key from other threads.
+            if ui.ctx().cumulative_pass_nr() % 300 == 0 {
+                let free = free_tls_keys();
+                if free != self.free_keys {
+                    log::info!("free TLS keys: {free}");
+                    self.free_keys = free;
+                }
+            }
             self.solve.ui(ui);
             crate::saf::folder_prompt(ui.ctx(), &self.android, &mut self.ask_for_folder);
         }
+    }
+
+    /// Temporary diagnostic: Android gives a process 128 thread-local keys and the app aborted with
+    /// "out of TLS keys". Counts the free ones by taking them all, then giving them back.
+    fn free_tls_keys() -> usize {
+        let mut taken = Vec::new();
+        loop {
+            let mut key: libc::pthread_key_t = 0;
+            // SAFETY: plain libc calls; every key created here is deleted below.
+            if unsafe { libc::pthread_key_create(&mut key, None) } != 0 {
+                break;
+            }
+            taken.push(key);
+        }
+        let free = taken.len();
+        for key in taken {
+            unsafe { libc::pthread_key_delete(key) };
+        }
+        free
     }
 
     #[unsafe(no_mangle)]
@@ -83,7 +111,11 @@ mod android_app {
                 .with_tag("SolidBreak"),
         );
 
+        // Panics go to logcat (tag SolidBreak); the default hook writes where Android never looks.
+        std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
+
         log::info!("Starting Solid Break (Phase 1 Native Rust Android)");
+        log::info!("free TLS keys at start: {}", free_tls_keys());
 
         // Install SolidCraft's global i18n, look, workspace, and navigation tables.
         solidcraft_ui_egui::i18n::install();

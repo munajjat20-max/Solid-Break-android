@@ -33,6 +33,7 @@ wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "v
 
 # Android NativeActivity entry point & logcat logging
 android-activity = { version = "0.6", features = ["native-activity"] }
+libc = "0.2" # temporary: pthread key diagnostic in lib.rs
 jni = "0.21" # Storage Access Framework calls (src/saf.rs)
 android_logger = "0.14"
 log = "0.4"
